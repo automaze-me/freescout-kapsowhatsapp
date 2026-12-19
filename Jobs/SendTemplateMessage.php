@@ -178,6 +178,10 @@ class SendTemplateMessage implements ShouldQueue
                 'conversation_id' => $conversation->id,
             ]);
 
+            // Persistent: the agent must see it, not just the log (in
+            // production these failures went unnoticed for weeks).
+            $this->finalizeFailure($thread, $conversation, __('This conversation has no incoming WhatsApp message to reply to.'));
+
             return null;
         }
 
@@ -188,6 +192,10 @@ class SendTemplateMessage implements ShouldQueue
                 'thread_id'       => $this->threadId,
                 'conversation_id' => $conversation->id,
             ]);
+
+            // Persistent: the agent must see it, not just the log (in
+            // production these failures went unnoticed for weeks).
+            $this->finalizeFailure($thread, $conversation, __('The WhatsApp account of this conversation is missing or inactive.'));
 
             return null;
         }

@@ -167,9 +167,12 @@ class SendReplyMessage implements ShouldQueue
      * itself does not need to know which caller it was); and an active
      * KapsoAccount can be found via the conversation's latest inbound
      * message (the account that actually received it, not merely "some
-     * account configured for this mailbox"). Any failure here is logged at
-     * info level and the job quietly does nothing -- these are races
-     * against the undo window and against admin account changes, not bugs.
+     * account configured for this mailbox"). The first three failures are
+     * logged at info level and the job quietly does nothing -- races
+     * against the undo window, or a conversation that is not ours. The last
+     * two (no inbound message, account missing or inactive) are persistent:
+     * they are logged at error and end in the red delivery-failure line
+     * item, so the agent learns that the customer got nothing.
      */
     protected function guards()
     {
@@ -218,6 +221,10 @@ class SendReplyMessage implements ShouldQueue
                 'conversation_id' => $conversation->id,
             ]);
 
+            // Persistent: the agent must see it, not just the log (in
+            // production these failures went unnoticed for weeks).
+            $this->finalizeFailure($thread, $conversation, __('This conversation has no incoming WhatsApp message to reply to.'));
+
             return null;
         }
 
@@ -233,6 +240,10 @@ class SendReplyMessage implements ShouldQueue
                 'thread_id'       => $this->threadId,
                 'conversation_id' => $conversation->id,
             ]);
+
+            // Persistent: the agent must see it, not just the log (in
+            // production these failures went unnoticed for weeks).
+            $this->finalizeFailure($thread, $conversation, __('The WhatsApp account of this conversation is missing or inactive.'));
 
             return null;
         }

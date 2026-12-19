@@ -360,6 +360,8 @@ class SendTemplateTest extends TestCase
 
         $this->assertSame(0, count($this->history));
         $this->assertSame(0, KapsoMessage::where('thread_id', $thread->id)->where('part_key', KapsoMessage::PART_TEMPLATE)->count());
+
+        $this->assertCount(0, $this->failureLineItems($conversation), 'a legitimate skip stays silent');
     }
 
     /**
@@ -406,5 +408,55 @@ class SendTemplateTest extends TestCase
 
         $this->assertSame(0, count($this->history));
         $this->assertSame(0, KapsoMessage::where('thread_id', $thread->id)->count());
+
+        $this->assertCount(0, $this->failureLineItems($conversation), 'a legitimate skip stays silent');
+    }
+
+    protected function failureLineItems(Conversation $conversation)
+    {
+        return Thread::where('conversation_id', $conversation->id)
+            ->where('type', Thread::TYPE_LINEITEM)
+            ->get()
+            ->filter(function ($t) {
+                return (bool) $t->getMeta(KapsoMessage::LINEITEM_META_DELIVERY_FAILED);
+            })
+            ->values();
+    }
+
+    /**
+     * Seen in production 2026-12: a failure here only reached the log, and
+     * nobody noticed that the customer got nothing.
+     */
+    public function test_a_whatsapp_conversation_without_an_inbound_message_gets_a_red_line_item()
+    {
+        $account      = $this->makeAccount();
+        $conversation = $this->makeConversation($account);
+        $conversation->status = Conversation::STATUS_PENDING;
+        $conversation->save();
+        $thread = $this->makeTemplateThread($conversation);
+
+        $this->fakeResponses([]);
+
+        (new SendTemplateMessage($thread->id, 'order_shipped', 'en_US', ['John', '12345']))->handle();
+
+        $items = $this->failureLineItems($conversation);
+        $this->assertCount(1, $items);
+        $this->assertStringContainsString('This conversation has no incoming WhatsApp message to reply to.', $items->first()->body);
+        $this->assertSame(Conversation::STATUS_ACTIVE, (int) $conversation->fresh()->status);
+    }
+
+    public function test_an_inactive_account_gets_a_red_line_item()
+    {
+        [$account, $conversation, $inbound, $thread] = $this->scenario();
+        $account->is_active = false;
+        $account->save();
+
+        $this->fakeResponses([]);
+
+        (new SendTemplateMessage($thread->id, 'order_shipped', 'en_US', ['John', '12345']))->handle();
+
+        $items = $this->failureLineItems($conversation);
+        $this->assertCount(1, $items);
+        $this->assertStringContainsString('The WhatsApp account of this conversation is missing or inactive.', $items->first()->body);
     }
 }
