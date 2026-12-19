@@ -46,7 +46,7 @@ class WebhookRegistrar
     protected $account;
     protected $client;
 
-    public function __construct(KapsoAccount $account, KapsoClient $client = null)
+    public function __construct(KapsoAccount $account, ?KapsoClient $client = null)
     {
         $this->account = $account;
         $this->client  = $client ?: new KapsoClient($account);

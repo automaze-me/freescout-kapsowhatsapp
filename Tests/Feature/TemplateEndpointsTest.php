@@ -73,7 +73,7 @@ class TemplateEndpointsTest extends TestCase
      * defaults to one APPROVED, two-placeholder text-body template so most
      * tests need not restate the shape.
      */
-    protected function templatesResponse(array $templates = null): Response
+    protected function templatesResponse(?array $templates = null): Response
     {
         if ($templates === null) {
             $templates = [[

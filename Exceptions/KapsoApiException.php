@@ -12,7 +12,7 @@ class KapsoApiException extends \Exception
 {
     protected $httpStatus;
 
-    public function __construct($message, $httpStatus = 0, \Exception $previous = null)
+    public function __construct($message, $httpStatus = 0, ?\Exception $previous = null)
     {
         parent::__construct($message, 0, $previous);
 

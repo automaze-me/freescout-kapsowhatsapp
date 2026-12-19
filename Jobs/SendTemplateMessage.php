@@ -319,7 +319,7 @@ class SendTemplateMessage implements ShouldQueue
      * automatically). $e is nullable for the same reason documented there
      * (Laravel's own FailingJob::handle() genuinely defaults it to null).
      */
-    public function failed(\Throwable $e = null)
+    public function failed(?\Throwable $e = null)
     {
         $thread = Thread::find($this->threadId);
 

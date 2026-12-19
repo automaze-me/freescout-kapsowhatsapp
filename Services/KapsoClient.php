@@ -53,7 +53,7 @@ class KapsoClient
      * production default — a real Guzzle Client with a 30s timeout — is
      * unchanged when no client is passed.
      */
-    public function __construct(KapsoAccount $account, ClientInterface $client = null)
+    public function __construct(KapsoAccount $account, ?ClientInterface $client = null)
     {
         $this->account = $account;
         $this->client  = $client ?: (self::$fakeHttpClient ?: new Client(['timeout' => 30]));
@@ -501,7 +501,7 @@ class KapsoClient
      * Thin wrapper kept for every existing Platform API caller: same
      * signature, same behaviour, just delegates URL-building to apiRequest().
      */
-    protected function platformRequest($method, $path, array $body = null, array $query = [])
+    protected function platformRequest($method, $path, ?array $body = null, array $query = [])
     {
         return $this->apiRequest($method, self::PLATFORM_BASE.$path, $body, $query);
     }
@@ -510,7 +510,7 @@ class KapsoClient
      * Meta-proxy counterpart of platformRequest(). No query-string callers
      * exist yet, so it only forwards $body.
      */
-    protected function metaRequest($method, $path, array $body = null)
+    protected function metaRequest($method, $path, ?array $body = null)
     {
         return $this->apiRequest($method, self::META_BASE.$path, $body);
     }
@@ -522,7 +522,7 @@ class KapsoClient
      * request (webhook management) or inside a queue worker (sending a
      * reply) -- a hung request must not stall either one.
      */
-    protected function apiRequest($method, $url, array $body = null, array $query = [])
+    protected function apiRequest($method, $url, ?array $body = null, array $query = [])
     {
         $apiKey = Settings::apiKey();
 

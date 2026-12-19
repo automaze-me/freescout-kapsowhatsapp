@@ -556,7 +556,7 @@ class SendReplyMessage implements ShouldQueue
      * delegating, so nothing is actually lost -- it just never reaches the
      * agent-visible line item verbatim.
      */
-    public function failed(\Throwable $e = null)
+    public function failed(?\Throwable $e = null)
     {
         $thread = Thread::find($this->threadId);
 
