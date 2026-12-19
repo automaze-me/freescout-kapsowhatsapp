@@ -6,6 +6,7 @@ use App\Conversation;
 use App\Customer;
 use App\Folder;
 use App\Thread;
+use Carbon\Carbon;
 use Modules\KapsoWhatsApp\Entities\KapsoAccount;
 use Modules\KapsoWhatsApp\Services\DeliveryFailureLineItem;
 use Modules\KapsoWhatsApp\Tests\TestCase;
@@ -88,5 +89,34 @@ class DeliveryFailureLineItemTest extends TestCase
         DeliveryFailureLineItem::create($conversation, 'Could not reach Kapso');
 
         $this->assertSame(1, (int) Folder::find($conversation->fresh()->folder_id)->active_count);
+    }
+
+    /**
+     * API clients (the RhinoBag fall agent) find this line item by its CSS
+     * class: the text is translatable, the class is not.
+     */
+    public function test_the_line_item_carries_the_api_marker()
+    {
+        $conversation = $this->makeConversation(Conversation::STATUS_ACTIVE);
+
+        $lineItem = DeliveryFailureLineItem::create($conversation, 'Could not reach Kapso');
+
+        $this->assertStringContainsString('<span class="text-danger kapsowhatsapp-delivery-failed">', $lineItem->body);
+    }
+
+    /**
+     * An API client polling with updatedSince must see the new line item
+     * even when the conversation was already Active, so nothing else about
+     * it changed.
+     */
+    public function test_an_active_conversation_still_counts_as_changed()
+    {
+        $conversation = $this->makeConversation(Conversation::STATUS_ACTIVE);
+        Conversation::where('id', $conversation->id)->update(['updated_at' => '2020-01-01 00:00:00']);
+
+        DeliveryFailureLineItem::create($conversation->fresh(), 'Could not reach Kapso');
+
+        $this->assertTrue($conversation->fresh()->updated_at->gt(Carbon::parse('2020-01-02')),
+            'updated_at must move forward so updatedSince finds the conversation');
     }
 }

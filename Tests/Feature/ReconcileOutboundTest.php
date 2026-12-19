@@ -251,7 +251,7 @@ class ReconcileOutboundTest extends TestCase
         // the `text-danger` span survives it untouched, rather than trusting
         // that getActionText() alone is what the page shows.
         $sanitized = safe_raw_html($rendered);
-        $this->assertStringContainsString('<span class="text-danger">', $sanitized,
+        $this->assertStringContainsString('<span class="text-danger kapsowhatsapp-delivery-failed">', $sanitized,
             'the text-danger wrapper must survive core\'s safe_raw_html() sanitizer for the failure item to render red');
         $this->assertStringContainsString('131047', $sanitized);
     }

@@ -37,7 +37,11 @@ class DeliveryFailureLineItem
         // return through core's safe_raw_html() (Helper::stripDangerousTags()),
         // whose denylist is script/form/iframe/link/object/meta/embed/applet/
         // style — `<span class="...">` is not on it and survives untouched.
-        $lineItem->body            = '<span class="text-danger">'.__('WhatsApp delivery failed:').' '.e($summary).'</span>';
+        // The second class, kapsowhatsapp-delivery-failed, is a contract for
+        // API clients: the API returns a line item's body, and the class lets
+        // a client (the RhinoBag fall agent) recognise this line item
+        // regardless of language or wording. Keep it stable.
+        $lineItem->body            = '<span class="text-danger kapsowhatsapp-delivery-failed">'.__('WhatsApp delivery failed:').' '.e($summary).'</span>';
         // Core defines only PERSON_CUSTOMER and PERSON_USER — there is no
         // PERSON_SYSTEM. A system-generated line item is attributed to the user side.
         $lineItem->source_via      = Thread::PERSON_USER;
