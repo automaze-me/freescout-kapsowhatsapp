@@ -1,0 +1,35 @@
+name: Lint
+
+# php -l on every PHP file, on the PHP versions FreeScout hosts run or will run.
+# A deprecation counts as an error: FreeScout turns it into an ErrorException,
+# and on PHP 8.4 an implicitly nullable parameter (`Type $x = null` without `?`)
+# kept a whole class from loading in production. php -l itself exits 0 on a
+# deprecation, so any output besides "No syntax errors detected" fails the job.
+# Also called by release.yml, so no release zip is built from code that fails it.
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  php-lint:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.4', '8.5']
+    container: php:${{ matrix.php }}-cli
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: php -l, deprecations count as errors
+        run: |
+          out=$(find . -name '*.php' -not -path './vendor/*' -print0 \
+            | xargs -0 -n1 php -d error_reporting=-1 -d display_errors=stderr -l 2>&1 \
+            | grep -v '^No syntax errors detected in ' || true)
+          if [ -n "$out" ]; then echo "$out"; exit 1; fi

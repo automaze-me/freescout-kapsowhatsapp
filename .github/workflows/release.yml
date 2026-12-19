@@ -1,6 +1,7 @@
 name: Release
 
 # On a version tag (e.g. v1.0.0), build the install zip and publish a GitHub Release.
+# The zip is only built when lint.yml (php -l on PHP 8.4 and 8.5) is clean.
 # The zip contains a top-level KapsoWhatsApp/ folder so users extract it straight
 # into FreeScout's Modules/ directory (-> Modules/KapsoWhatsApp/). FreeScout's
 # in-app updater finds new versions via module.json's latestVersionUrl and pulls
@@ -15,7 +16,11 @@ permissions:
   contents: write
 
 jobs:
+  lint:
+    uses: ./.github/workflows/lint.yml
+
   release:
+    needs: lint
     runs-on: ubuntu-latest
     steps:
       - name: Checkout

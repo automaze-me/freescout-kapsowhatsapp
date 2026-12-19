@@ -106,6 +106,16 @@ Attachment replies hand Kapso a link built from the install's own `APP_URL`, so 
 isn't reachable from the public internet will have every attachment reply rejected (surfaced the
 same way, as the red delivery-failure line item).
 
+A reply that cannot be sent at all ends the same way, never only in the log: when the module fails
+to hand the reply to its send job, when the conversation has no incoming WhatsApp message to
+answer, or when its WhatsApp account is missing or inactive. The details of such a failure are in
+FreeScout's app log.
+
+For API clients: the red line item's body is
+`<span class="text-danger kapsowhatsapp-delivery-failed">WhatsApp delivery failed: …</span>`.
+FreeScout's API returns a line item's body, so a client can recognise a failed delivery by the
+`kapsowhatsapp-delivery-failed` class, independent of language and wording. The class is stable.
+
 ## Outbound event reconciliation
 
 Kapso delivers `whatsapp.message.sent` and `whatsapp.message.failed` to the webhook for every
@@ -241,6 +251,11 @@ Run it:
 ```bash
 vendor/bin/phpunit -c Modules/KapsoWhatsApp/phpunit.xml
 ```
+
+On every push, GitHub Actions also runs `php -l` on every PHP file under PHP 8.4 and 8.5 and fails
+on any deprecation (`.github/workflows/lint.yml`); a release zip is only built when that check is
+clean. PHP 8.4 deprecates implicitly nullable parameters (`Type $x = null` without `?`), and
+FreeScout turns that deprecation into an exception, so the class never loads.
 
 ## License
 
