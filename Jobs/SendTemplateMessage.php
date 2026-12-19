@@ -180,7 +180,7 @@ class SendTemplateMessage implements ShouldQueue
 
             // Persistent: the agent must see it, not just the log (in
             // production these failures went unnoticed for weeks).
-            $this->finalizeFailure($thread, $conversation, __('This conversation has no incoming WhatsApp message to reply to.'));
+            $this->finalizeGuardFailure($thread, $conversation, __('This conversation has no incoming WhatsApp message to reply to.'));
 
             return null;
         }
@@ -195,7 +195,7 @@ class SendTemplateMessage implements ShouldQueue
 
             // Persistent: the agent must see it, not just the log (in
             // production these failures went unnoticed for weeks).
-            $this->finalizeFailure($thread, $conversation, __('The WhatsApp account of this conversation is missing or inactive.'));
+            $this->finalizeGuardFailure($thread, $conversation, __('The WhatsApp account of this conversation is missing or inactive.'));
 
             return null;
         }
@@ -281,6 +281,24 @@ class SendTemplateMessage implements ShouldQueue
         $row->wamid      = KapsoClient::extractWamid($response);
         $row->send_state = KapsoMessage::SEND_STATE_ACCEPTED;
         $row->save();
+    }
+
+    /**
+     * finalizeFailure() for a guard that ends the job. Never throws: the
+     * guard returns normally, and an exception here would make the queue
+     * retry the job, each retry posting the same red line item again.
+     */
+    protected function finalizeGuardFailure(Thread $thread, Conversation $conversation, string $summary)
+    {
+        try {
+            $this->finalizeFailure($thread, $conversation, $summary);
+        } catch (\Throwable $e) {
+            \Log::error('[KapsoWhatsApp] SendTemplateMessage: could not record the delivery-failure line item', [
+                'thread_id'       => $thread->id,
+                'conversation_id' => $conversation->id,
+                'error'           => $e->getMessage(),
+            ]);
+        }
     }
 
     /**

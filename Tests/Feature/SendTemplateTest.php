@@ -459,4 +459,27 @@ class SendTemplateTest extends TestCase
         $this->assertCount(1, $items);
         $this->assertStringContainsString('The WhatsApp account of this conversation is missing or inactive.', $items->first()->body);
     }
+
+    /**
+     * A guard failure ends the job normally. If recording its line item
+     * throws (here: the conversation's mailbox is gone, so recounting the
+     * folders fails after the line item was saved), the exception must not
+     * leave handle(): the queue would retry and post the same red line item
+     * up to four times.
+     */
+    public function test_a_guard_failure_that_cannot_finish_its_line_item_does_not_retry()
+    {
+        $account      = $this->makeAccount();
+        $conversation = $this->makeConversation($account);
+        $conversation->status = Conversation::STATUS_PENDING;
+        $conversation->save();
+        $thread = $this->makeTemplateThread($conversation);
+        Conversation::where('id', $conversation->id)->update(['mailbox_id' => 999999]);
+
+        $this->fakeResponses([]);
+
+        (new SendTemplateMessage($thread->id, 'order_shipped', 'en_US', ['John', '12345']))->handle();
+
+        $this->assertLessThanOrEqual(1, $this->failureLineItems($conversation)->count());
+    }
 }
