@@ -252,10 +252,11 @@ Run it:
 vendor/bin/phpunit -c Modules/KapsoWhatsApp/phpunit.xml
 ```
 
-On every push, GitHub Actions also runs `php -l` on every PHP file under PHP 8.4 and 8.5 and fails
-on any deprecation (`.github/workflows/lint.yml`); a release zip is only built when that check is
-clean. PHP 8.4 deprecates implicitly nullable parameters (`Type $x = null` without `?`), and
-FreeScout turns that deprecation into an exception, so the class never loads.
+On every push to main and every pull request, GitHub Actions also runs `php -l` on every PHP file
+under PHP 8.4 and 8.5 and fails on any deprecation (`.github/workflows/lint.yml`); a release zip is
+only built when that check is clean. PHP 8.4 deprecates implicitly nullable parameters (`Type $x =
+null` without `?`), and FreeScout turns that deprecation into an exception, so the class never
+loads.
 
 ## License
 

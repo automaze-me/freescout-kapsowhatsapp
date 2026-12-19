@@ -6,9 +6,11 @@ name: Lint
 # kept a whole class from loading in production. php -l itself exits 0 on a
 # deprecation, so any output besides "No syntax errors detected" fails the job.
 # Also called by release.yml, so no release zip is built from code that fails it.
+# Pushes to main and pull requests (a branch push with an open PR would
+# otherwise run it twice); release.yml calls it for every version tag.
 on:
   push:
-    branches: ['**']
+    branches: [main]
   pull_request:
   workflow_call:
 
