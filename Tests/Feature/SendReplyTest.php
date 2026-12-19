@@ -1310,4 +1310,24 @@ class SendReplyTest extends TestCase
         $this->assertStringContainsString('The reply could not be passed on for sending. See the log for details.', $items->first()->body);
         $this->assertStringNotContainsString('Implicitly', $items->first()->body, 'the raw exception stays in the log');
     }
+
+    /**
+     * Core's SendReplyToCustomer can hand over an empty collection (seen in
+     * production for the website chat on 2026-12-05, same core flow): the
+     * reply is lost, so the agent must see it, not only the log.
+     */
+    public function test_an_empty_replies_collection_posts_a_red_line_item()
+    {
+        \Bus::fake();
+
+        $account      = $this->makeAccount();
+        $conversation = $this->makeConversation($account);
+
+        \Eventy::action('chat_conversation.send_reply', $conversation, collect([]), $conversation->customer);
+
+        \Bus::assertNotDispatched(SendReplyMessage::class);
+        $items = $this->failureLineItems($conversation);
+        $this->assertCount(1, $items);
+        $this->assertStringContainsString('The reply could not be passed on for sending. See the log for details.', $items->first()->body);
+    }
 }

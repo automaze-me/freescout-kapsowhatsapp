@@ -82,14 +82,14 @@ class SendReplyToWhatsApp
                 // delayed execution. There is no queue hop, and so no race
                 // window, between "the reply thread exists" and "$replies is
                 // computed": an empty-or-id-less first() here is therefore
-                // structurally impossible from any of core's normal flows,
-                // not a legitimate race. If this branch ever fires, a reply
-                // was lost -- logged at error (the default log_level is
-                // `error`, which would otherwise discard an info-level line
-                // silently).
+                // not a legitimate race. It still happens: the website chat
+                // module logged this very branch for two conversations on
+                // 2026-12-05 (same core flow). A reply was lost -- logged at
+                // error, and shown to the agent as the red line item.
                 \Log::error('[KapsoWhatsApp] SendReplyToWhatsApp: chat_conversation.send_reply fired with no deliverable reply', [
                     'conversation_id' => $conversation->id,
                 ]);
+                $this->reportFailure($conversation, $replies);
 
                 return;
             }
