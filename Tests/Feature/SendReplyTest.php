@@ -1058,6 +1058,8 @@ class SendReplyTest extends TestCase
         \Eventy::action('chat_conversation.send_reply', $conversation, collect([$reply]), $customer);
 
         \Bus::assertNotDispatched(SendReplyMessage::class);
+
+        $this->assertCount(0, $this->failureLineItems($conversation), 'not ours: nothing to report');
     }
 
     /**
@@ -1127,6 +1129,8 @@ class SendReplyTest extends TestCase
         \Eventy::action('chat_conversation.send_reply', $conversation, 5, $customer);
 
         \Bus::assertNotDispatched(SendReplyMessage::class);
+
+        $this->assertCount(1, $this->failureLineItems($conversation), 'a reply was probably lost: the agent must see it');
     }
 
     /**
@@ -1277,5 +1281,33 @@ class SendReplyTest extends TestCase
         $items = $this->failureLineItems($conversation);
         $this->assertCount(1, $items);
         $this->assertStringContainsString('The WhatsApp account of this conversation is missing or inactive.', $items->first()->body);
+    }
+
+    /**
+     * Production, 2026-12-19: on PHP 8.4 the job class could not be loaded,
+     * the listener's catch only logged "listener failed", and every WhatsApp
+     * reply looked sent in FreeScout while the customer got nothing. A
+     * dispatcher that throws reproduces that without touching the class.
+     */
+    public function test_a_listener_failure_posts_one_red_line_item()
+    {
+        $this->app->instance(\Illuminate\Contracts\Bus\Dispatcher::class, new class($this->app) extends \Illuminate\Bus\Dispatcher {
+            public function dispatch($command)
+            {
+                throw new \ErrorException('SendReplyMessage::failed(): Implicitly marking parameter $e as nullable is deprecated');
+            }
+        });
+
+        $account      = $this->makeAccount();
+        $conversation = $this->makeConversation($account);
+        $this->seedInbound($account, $conversation);
+        $reply = $this->makeReplyThread($conversation);
+
+        \Eventy::action('chat_conversation.send_reply', $conversation, collect([$reply]), $conversation->customer);
+
+        $items = $this->failureLineItems($conversation);
+        $this->assertCount(1, $items);
+        $this->assertStringContainsString('The reply could not be passed on for sending. See the log for details.', $items->first()->body);
+        $this->assertStringNotContainsString('Implicitly', $items->first()->body, 'the raw exception stays in the log');
     }
 }

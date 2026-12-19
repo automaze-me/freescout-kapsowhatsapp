@@ -6,6 +6,7 @@ use App\Conversation;
 use App\Thread;
 use Modules\KapsoWhatsApp\Entities\KapsoAccount;
 use Modules\KapsoWhatsApp\Jobs\SendReplyMessage;
+use Modules\KapsoWhatsApp\Services\DeliveryFailureLineItem;
 
 /**
  * Hooks core's `chat_conversation.send_reply` action (see
@@ -130,6 +131,47 @@ class SendReplyToWhatsApp
             // (\Helper::backgroundAction()) wrapped around this Eventy
             // action -- never let one bad conversation/reply take that down.
             \Log::error('[KapsoWhatsApp] SendReplyToWhatsApp: listener failed', [
+                'conversation_id' => is_object($conversation) ? ($conversation->id ?? null) : null,
+                'error'           => $e->getMessage(),
+            ]);
+
+            // The log line alone went unnoticed in production for weeks
+            // (PHP 8.4 could not load SendReplyMessage, so no reply went
+            // out while every one looked sent): the agent must see it.
+            $this->reportFailure($conversation, $replies);
+        }
+    }
+
+    /**
+     * Posts the red delivery-failure line item for a reply this listener
+     * could not hand to SendReplyMessage. It goes to the conversation the
+     * reply belongs to now (after a merge, the surviving one), or to the
+     * snapshot's conversation when the reply cannot be resolved -- only if
+     * that conversation is a WhatsApp one. The raw exception stays in the
+     * log. Never throws: this runs inside the catch that keeps core's
+     * background action alive.
+     */
+    protected function reportFailure($conversation, $replies)
+    {
+        try {
+            $target = null;
+            $first  = is_object($replies) && method_exists($replies, 'first') ? $replies->first() : null;
+
+            if (is_object($first) && !empty($first->id) && ($thread = Thread::find($first->id))) {
+                $target = Conversation::find($thread->conversation_id);
+            }
+
+            if (!$target && $conversation instanceof Conversation) {
+                $target = Conversation::find($conversation->id);
+            }
+
+            if (!$target || (int) $target->channel !== KapsoAccount::CHANNEL) {
+                return;
+            }
+
+            DeliveryFailureLineItem::create($target, __('The reply could not be passed on for sending. See the log for details.'));
+        } catch (\Throwable $e) {
+            \Log::error('[KapsoWhatsApp] SendReplyToWhatsApp: could not post the delivery-failure line item', [
                 'conversation_id' => is_object($conversation) ? ($conversation->id ?? null) : null,
                 'error'           => $e->getMessage(),
             ]);
