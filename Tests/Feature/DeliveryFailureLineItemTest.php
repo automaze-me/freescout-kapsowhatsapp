@@ -112,7 +112,12 @@ class DeliveryFailureLineItemTest extends TestCase
     public function test_an_active_conversation_still_counts_as_changed()
     {
         $conversation = $this->makeConversation(Conversation::STATUS_ACTIVE);
-        Conversation::where('id', $conversation->id)->update(['updated_at' => '2020-01-01 00:00:00']);
+        // Both old, as in production: a NULL user_updated_at would make any
+        // save dirty and prove nothing about a real, already-touched row.
+        Conversation::where('id', $conversation->id)->update([
+            'updated_at'      => '2020-01-01 00:00:00',
+            'user_updated_at' => '2020-01-01 00:00:00',
+        ]);
 
         DeliveryFailureLineItem::create($conversation->fresh(), 'Could not reach Kapso');
 

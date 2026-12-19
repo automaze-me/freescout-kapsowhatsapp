@@ -7,12 +7,17 @@ use App\Thread;
 use Modules\KapsoWhatsApp\Entities\KapsoMessage;
 
 /**
- * The red "WhatsApp delivery failed" line item, shared by the two places a
- * send can die: delivery-time (ReconcileOutboundMessage, Kapso's
- * message.failed) and request-time (SendReplyMessage/SendTemplateMessage,
- * on a rejection or once their retries are used up). One writer keeps the
- * rendering contract single: LINEITEM_META_DELIVERY_FAILED + the provider's
- * thread.action_text filter -- and puts the conversation back to Active.
+ * The red "WhatsApp delivery failed" line item, shared by every place a
+ * reply can die:
+ *  - delivery-time: ReconcileOutboundMessage, Kapso's message.failed;
+ *  - request-time: SendReplyMessage/SendTemplateMessage, on a rejection or
+ *    once their retries are used up;
+ *  - before any request: the two persistent guard failures in those jobs
+ *    (no inbound message, account missing or inactive), and
+ *    Listeners\SendReplyToWhatsApp when it cannot hand a reply to the job.
+ * One writer keeps the rendering contract single: LINEITEM_META_DELIVERY_FAILED
+ * + the provider's thread.action_text filter + the kapsowhatsapp-delivery-failed
+ * class for API clients -- and puts the conversation back to Active.
  */
 class DeliveryFailureLineItem
 {
@@ -48,6 +53,11 @@ class DeliveryFailureLineItem
         $lineItem->source_type     = Thread::SOURCE_TYPE_API;
         $lineItem->customer_id     = $conversation->customer_id;
         $lineItem->setMeta(KapsoMessage::LINEITEM_META_DELIVERY_FAILED, true);
+        // Saving the thread also saves its conversation (core's
+        // ThreadObserver::created sets user_updated_at), so updated_at moves
+        // even when the conversation is already Active and nothing below
+        // saves it: API clients polling with updatedSince (the RhinoBag fall
+        // agent) find the new line item. DeliveryFailureLineItemTest pins it.
         $lineItem->save();
 
         // A message that never reached the customer must not sit unnoticed

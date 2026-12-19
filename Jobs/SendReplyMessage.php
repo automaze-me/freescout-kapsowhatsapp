@@ -29,7 +29,9 @@ use Modules\KapsoWhatsApp\Services\KapsoClient;
  * be re-fetched fresh, and may by then have been undone (back to
  * STATE_DRAFT) or otherwise no longer be eligible to send. That is a
  * legitimate race, not an error: guards() bails silently (an info log, not
- * a warning/error) whenever any of them fail.
+ * a warning/error) for those. The two persistent guard failures -- no
+ * inbound message to answer, account missing or inactive -- are not races:
+ * they log at error and post the red line item (see guards()).
  *
  * Claim semantics (see claimAndSend()): each part is identified by a unique
  * (thread_id, part_key) row. A duplicate-key insert means either "already
@@ -515,7 +517,8 @@ class SendReplyMessage implements ShouldQueue
      * window documented on the class above.
      *
      * $summary is a plain, already-safe-to-show-an-agent string, not an
-     * exception -- see the two call sites (handle()'s catch and failed())
+     * exception -- see the call sites (handle()'s catch, failed() and,
+     * through finalizeGuardFailure(), the two persistent guard failures)
      * for how each derives one from what actually failed.
      */
     protected function finalizeFailure(Thread $thread, Conversation $conversation, string $summary)
