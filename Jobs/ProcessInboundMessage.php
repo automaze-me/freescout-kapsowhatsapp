@@ -27,6 +27,14 @@ class ProcessInboundMessage implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
+    /**
+     * Conversation meta: the subject the conversation got from a placeholder
+     * ("WhatsApp message: image") because its first message had no words of
+     * its own. The next message with words replaces that subject, unless an
+     * agent has changed it in between.
+     */
+    const META_PLACEHOLDER_SUBJECT = 'kapsowhatsapp.placeholder_subject';
+
     public $accountId;
     public $payload;
     public $tries = 3;
@@ -86,6 +94,18 @@ class ProcessInboundMessage implements ShouldQueue
             return;
         }
 
+        // Several photos sent at once form an album. Cloud API delivers each
+        // photo as its own message and the album itself as an "unsupported"
+        // message (error 131051) with no content, a second or two before the
+        // photos. It adds nothing an agent could read, and as the first
+        // message of a chat it would name the conversation after Meta's
+        // error text, so it is dropped here. Nothing is stored for it: a
+        // redelivery simply lands here again.
+        if (($message['type'] ?? '') === 'unsupported'
+            && ($message['unsupported']['type'] ?? null) === 'album') {
+            return;
+        }
+
         $mailbox = Mailbox::find($account->mailbox_id);
 
         if (!$mailbox) {
@@ -122,6 +142,8 @@ class ProcessInboundMessage implements ShouldQueue
                 $resolved     = (new ConversationResolver())->resolve($customer, $mailbox, Conversation::subjectFromText($body['raw']));
                 $conversation = $resolved['conversation'];
                 $isNew        = $resolved['is_new'];
+
+                $this->settleSubject($conversation, $isNew, $body['own']);
 
                 $thread = new Thread();
                 $thread->conversation_id = $conversation->id;
@@ -557,6 +579,39 @@ class ProcessInboundMessage implements ShouldQueue
         return [
             'raw'  => $raw,
             'html' => nl2br(e($raw, true)),
+            'own'  => MessageBody::text($message),
         ];
+    }
+
+    /**
+     * A conversation opened by a message without words of its own (a photo
+     * without caption, a poll) is named after the placeholder text. Remember
+     * that subject, and let the first later message with words name the
+     * conversation instead -- unless an agent has changed the subject by
+     * then. Runs inside the transaction; the caller saves the conversation.
+     *
+     * @param  string|null  $ownText  MessageBody::text() of this message
+     */
+    protected function settleSubject(Conversation $conversation, $isNew, $ownText)
+    {
+        if ($isNew) {
+            if ($ownText === null) {
+                $conversation->setMeta(self::META_PLACEHOLDER_SUBJECT, $conversation->subject);
+            }
+
+            return;
+        }
+
+        $placeholder = $conversation->getMeta(self::META_PLACEHOLDER_SUBJECT);
+
+        if ($placeholder === null || $ownText === null) {
+            return;
+        }
+
+        if ($conversation->subject === $placeholder) {
+            $conversation->subject = Conversation::subjectFromText($ownText);
+        }
+
+        $conversation->setMeta(self::META_PLACEHOLDER_SUBJECT, null);
     }
 }

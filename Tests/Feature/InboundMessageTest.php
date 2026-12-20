@@ -227,6 +227,108 @@ class InboundMessageTest extends TestCase
         $this->assertStringContainsString('52.52', $thread->body);
     }
 
+    /**
+     * What Meta sends for a message type Cloud API does not support:
+     * `type` "unsupported", the real type in `unsupported.type`, and an
+     * error 131051 that Kapso renders into `kapso.content`.
+     */
+    protected function unsupportedPayload(string $wamid, string $unsupportedType): array
+    {
+        return $this->payload([
+            'message' => [
+                'id'          => $wamid,
+                'type'        => 'unsupported',
+                'text'        => null,
+                'unsupported' => ['type' => $unsupportedType, 'raw_type' => $unsupportedType],
+                'errors'      => [[
+                    'code'       => 131051,
+                    'title'      => 'Message type unknown',
+                    'message'    => 'Message type unknown',
+                    'error_data' => ['details' => 'Message type is currently not supported.'],
+                ]],
+                'kapso' => ['content' => '[Unsupported message - Error 131051]: Message type unknown'],
+            ],
+        ]);
+    }
+
+    protected function frida(): ?Customer
+    {
+        return Customer::getCustomerByChannel(KapsoAccount::CHANNEL, '+4915199999999');
+    }
+
+    public function test_an_album_adds_nothing_to_the_ticket()
+    {
+        $account = $this->makeAccount();
+
+        (new ProcessInboundMessage($account->id, $this->unsupportedPayload('wamid.album.1', 'album')))->handle();
+
+        $this->assertSame(0, Thread::where('body', 'like', '%131051%')->count());
+        $customer = $this->frida();
+        $this->assertSame(0, $customer ? Conversation::where('customer_id', $customer->id)->count() : 0);
+    }
+
+    public function test_the_first_real_message_after_an_album_names_the_ticket()
+    {
+        $account = $this->makeAccount();
+
+        (new ProcessInboundMessage($account->id, $this->unsupportedPayload('wamid.album.1', 'album')))->handle();
+        (new ProcessInboundMessage($account->id, $this->payload([
+            'message' => ['id' => 'wamid.in.2', 'text' => ['body' => 'Der Sack ist gerissen']],
+        ])))->handle();
+
+        $conversation = Conversation::where('customer_id', $this->frida()->id)->firstOrFail();
+        $this->assertSame('Der Sack ist gerissen', $conversation->subject);
+        $this->assertSame(1, $conversation->threads()->count());
+    }
+
+    public function test_another_unsupported_type_reads_as_a_plain_note_of_its_type()
+    {
+        $account = $this->makeAccount();
+
+        (new ProcessInboundMessage($account->id, $this->unsupportedPayload('wamid.poll.1', 'poll_creation')))->handle();
+
+        $thread = Thread::whereIn('id', KapsoMessage::where('wamid', 'wamid.poll.1')->pluck('thread_id'))->firstOrFail();
+        $this->assertStringNotContainsString('131051', $thread->body);
+        $this->assertStringContainsString('poll_creation', $thread->body);
+        $this->assertStringNotContainsString('131051', $thread->conversation->subject);
+    }
+
+    public function test_a_placeholder_subject_gives_way_to_the_first_text()
+    {
+        $account = $this->makeAccount();
+
+        (new ProcessInboundMessage($account->id, $this->unsupportedPayload('wamid.poll.1', 'poll_creation')))->handle();
+        (new ProcessInboundMessage($account->id, $this->payload([
+            'message' => ['id' => 'wamid.in.2', 'text' => ['body' => 'Wann kommt meine Lieferung?']],
+            'is_new_conversation' => false,
+        ])))->handle();
+        (new ProcessInboundMessage($account->id, $this->payload([
+            'message' => ['id' => 'wamid.in.3', 'text' => ['body' => 'Noch eine Frage']],
+            'is_new_conversation' => false,
+        ])))->handle();
+
+        $conversation = Conversation::where('customer_id', $this->frida()->id)->firstOrFail();
+        $this->assertSame('Wann kommt meine Lieferung?', $conversation->subject);
+        $this->assertSame(3, $conversation->threads()->count());
+    }
+
+    public function test_a_subject_an_agent_has_changed_stays()
+    {
+        $account = $this->makeAccount();
+
+        (new ProcessInboundMessage($account->id, $this->unsupportedPayload('wamid.poll.1', 'poll_creation')))->handle();
+        $conversation = Conversation::where('customer_id', $this->frida()->id)->firstOrFail();
+        $conversation->subject = 'Umfrage zu Größen';
+        $conversation->save();
+
+        (new ProcessInboundMessage($account->id, $this->payload([
+            'message' => ['id' => 'wamid.in.2', 'text' => ['body' => 'Wann kommt meine Lieferung?']],
+            'is_new_conversation' => false,
+        ])))->handle();
+
+        $this->assertSame('Umfrage zu Größen', $conversation->fresh()->subject);
+    }
+
     public function test_html_in_the_body_is_escaped_in_the_thread()
     {
         $account = $this->makeAccount();

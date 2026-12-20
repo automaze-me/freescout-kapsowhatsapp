@@ -79,6 +79,20 @@ own dashboard.
   international digits, so this only matters for numbers agents type locally; left empty, the
   module declines to guess a country rather than risk completing a number wrongly.
 
+## Messages WhatsApp does not pass on
+
+Some message types never reach a business through the WhatsApp Cloud API: Meta delivers them as
+an "unsupported" message with error 131051 and no content. When a customer sends several photos
+at once, WhatsApp groups them into an album; each photo arrives as its own message, and the album
+itself arrives as such an unsupported message. The module drops it, since it carries nothing to
+read. Any other unsupported type (a poll, for example) becomes a short thread naming the type,
+"WhatsApp message of a type WhatsApp does not pass on: poll_creation", instead of Meta's raw
+error text.
+
+A conversation whose first message has no words of its own (a photo without caption, or such a
+type) takes its subject from that placeholder. The first later message with text then renames
+the conversation, unless an agent has changed the subject in the meantime.
+
 ## Replying from FreeScout
 
 Replying to a WhatsApp conversation delivers the reply to the customer via Kapso: a long reply is

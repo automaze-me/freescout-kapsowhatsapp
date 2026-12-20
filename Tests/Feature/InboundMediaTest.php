@@ -171,6 +171,37 @@ class InboundMediaTest extends TestCase
         $this->assertSame('photo.jpg', $thread->attachments()->first()->file_name);
     }
 
+    /**
+     * The common case behind the placeholder subject: a chat opens with a
+     * photo without caption, and the customer explains in the next message.
+     */
+    public function test_the_text_after_a_captionless_photo_names_the_ticket()
+    {
+        $account = $this->makeAccount();
+
+        KapsoClient::fake(function () {
+            return 'fake-bytes';
+        });
+
+        (new ProcessInboundMessage($account->id, $this->captionlessMediaPayload()))->handle();
+
+        $text = $this->captionlessMediaPayload();
+        $text['message'] = [
+            'id'    => 'wamid.text.3',
+            'type'  => 'text',
+            'from'  => '4915188888888',
+            'text'  => ['body' => 'Das Netz ist seitlich gerissen'],
+            'kapso' => ['direction' => 'inbound', 'has_media' => false, 'content' => 'Das Netz ist seitlich gerissen'],
+        ];
+        $text['is_new_conversation'] = false;
+        (new ProcessInboundMessage($account->id, $text))->handle();
+
+        $photo = Thread::findOrFail(KapsoMessage::where('wamid', 'wamid.media.2')->value('thread_id'));
+        $reply = Thread::findOrFail(KapsoMessage::where('wamid', 'wamid.text.3')->value('thread_id'));
+        $this->assertSame((int) $photo->conversation_id, (int) $reply->conversation_id);
+        $this->assertSame('Das Netz ist seitlich gerissen', $reply->conversation->subject);
+    }
+
     public function test_a_failed_download_still_creates_the_thread_and_notes_the_failure()
     {
         $account = $this->makeAccount();
